@@ -18,3 +18,7 @@ reports
 *.log
 server/uploads
 server/reports
+
+# Local databases (dev SQLite file was previously committed)
+*.db
+*.sqlite3
