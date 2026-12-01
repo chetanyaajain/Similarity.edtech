@@ -1,212 +1,228 @@
-# AI Assignment Similarity Checker
+<div align="center">
 
-A full-stack SaaS application for teachers to upload student assignments, detect similarity and paraphrased plagiarism, and review clean visual reports in a modern dashboard.
+<img src="docs/assets/banner.svg" alt="SimilarityIQ: lexical and semantic plagiarism review for teachers" width="100%">
 
-This project is built as a production-style monorepo with:
-- a premium Next.js frontend
-- a FastAPI backend
-- a separate Python ML service
-- Docker and CI setup
+<p>
+  <a href="https://github.com/chetanyaajain/Similarity.edtech/actions/workflows/ci.yml"><img src="https://github.com/chetanyaajain/Similarity.edtech/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 14">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Sentence--BERT-all--MiniLM--L6--v2-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Sentence-BERT">
+  <img src="https://img.shields.io/badge/scikit--learn-TF--IDF-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="scikit-learn">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose">
+</p>
 
-## What This Project Does
+<p>
+  <a href="#how-the-score-works">How the score works</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#api">API</a> ·
+  <a href="docs/USER_GUIDE.md">User guide</a>
+</p>
 
-Teachers can:
-- create batches by year, subject, and section
-- upload assignments in `PDF`, `DOCX`, or `TXT`
-- compare assignments inside a batch
-- view similarity scores, summaries, keywords, and matched sections
-- generate report data for review workflows
+</div>
 
-The system uses a hybrid approach:
-- TF-IDF + cosine similarity for lexical overlap
-- Sentence-BERT style semantic similarity for paraphrasing signals
-- OCR fallback for scanned PDFs on macOS using `sips` + `tesseract`
+---
 
-## Why It Exists
+A teacher uploads a batch of assignments. SimilarityIQ compares every pair, catching **copied text and paraphrased text**, shows the matching sentences side by side, and turns the batch into a report the teacher can act on.
 
-Most plagiarism tools feel either too academic, too technical, or too outdated. This project aims to feel like a real modern SaaS product while still solving a practical education workflow:
-- upload assignments
-- organize them into batches
-- compare them automatically
-- give teachers a report they can actually use
+## Why it exists
 
-## Monorepo Structure
+Keyword-overlap checkers miss a student who rewrites a classmate's answer in their own words. Embedding-only checkers flag two essays as similar just because they cover the same topic. SimilarityIQ scores both signals separately, combines them, and **tells the teacher which signal fired**: "direct lexical overlap" or "strong paraphrasing signals". A score is only useful if you can explain it.
 
-- `client`  
-  Next.js 14 frontend with App Router, Tailwind, Framer Motion, reusable UI, auth pages, dashboard, upload, results, and reports
+## What it does
 
-- `server`  
-  FastAPI backend with auth, batch management, submission APIs, report generation, upload validation, PDF text extraction, OCR fallback, and WebSocket hooks
+| For the teacher | Under the hood |
+|---|---|
+| Organise work into **batches** by year, subject and section | JWT auth; every batch query is scoped to its owner |
+| Upload **PDF, DOCX or TXT** | Text extraction, OCR fallback for scanned PDFs, a version history per student |
+| See a **similarity score for every pair**, with matched sentences | Hybrid TF-IDF + Sentence-BERT engine in its own ML service |
+| Watch **live progress** while a batch is processed | WebSocket channel per batch (`/ws/batches/{id}`) |
+| **Originality score**, summary and keywords per submission | Extractive summary, KeyBERT keywords (frequency fallback) |
+| Generate and download a **PDF report**; ask questions about it | Report built from stored edges, plus a `/chat` endpoint over the report |
+| Dashboard: heatmap, similarity network, leaderboard | Next.js 14 App Router, Tailwind, Framer Motion |
 
-- `ml`  
-  Hybrid similarity service for preprocessing, embeddings, summaries, keywords, and similarity scoring
+## How the score works
 
-- `docker`  
-  Dockerfiles and deployment notes
+For every pair of submissions in a batch, the ML service ([`hybrid_similarity.py`](ml/app/engines/hybrid_similarity.py)) computes:
 
-- `docs`  
-  Human-friendly project docs
-
-- `sample-data`  
-  Example files for testing the system quickly
-
-## Features
-
-### Teacher workflow
-
-- Sign up and log in
-- Create and manage batches
-- Upload assignments
-- Review similarity results
-- Generate reports
-
-### Similarity engine
-
-- Text cleaning and preprocessing
-- TF-IDF + cosine similarity
-- Semantic similarity
-- Paraphrase signal detection
-- Matching segment extraction
-- Summary and keyword generation
-
-### Product features
-
-- Dashboard analytics
-- Originality leaderboard
-- Submission version tracking
-- PDF report generation
-- Email hook support
-- Real-time processing architecture hooks
-- Admin-style reporting views
-- AI chatbot endpoint for report explanation
-
-## Tech Stack
-
-### Frontend
-
-- Next.js 14
-- TypeScript
-- Tailwind CSS
-- Framer Motion
-- ShadCN-style reusable component structure
-
-### Backend
-
-- FastAPI
-- SQLAlchemy
-- JWT authentication
-- REST APIs
-- WebSockets
-
-### Database
-
-- PostgreSQL in the intended Docker/production setup
-- SQLite currently supported for local development convenience
-
-### ML
-
-- scikit-learn
-- sentence-transformers
-- KeyBERT
-- OCR fallback for scanned PDFs
-
-## Localhost Links
-
-When running locally:
-
-- Frontend: `http://127.0.0.1:3000`
-- Backend docs: `http://127.0.0.1:8000/docs`
-- ML docs: `http://127.0.0.1:8001/docs`
-
-## Public Deployment
-
-This repo is prepared for:
-- Vercel for the frontend
-- Render for the backend and ML service
-
-See [Public Deployment Guide](/Users/admin/Documents/Playground/docs/DEPLOY_PUBLIC.md) for the exact setup.
-
-## Quick Start
-
-### Option 1: Run locally
-
-Frontend:
-
-```bash
-cd client
-npm install
-npm run dev -- --hostname 127.0.0.1 --port 3000
+```text
+lexical   = cosine( TF-IDF(1–2 grams) )            # same words, same phrases
+semantic  = cosine( all-MiniLM-L6-v2 embeddings )  # same meaning, different words
+combined  = min(1, 0.45 · lexical + 0.55 · semantic)
+originality(doc) = 100 − max combined score involving that doc
 ```
 
-Backend:
+Then it aligns sentences between the two documents and keeps pairs with TF-IDF cosine ≥ 0.18. A match below 0.55 is labelled `semantic`, and one at 0.55 or above is labelled `direct`. The explanation names the dominant signal. If `semantic` beats `lexical` by more than 0.15, the pair is flagged as **paraphrasing**.
+
+<details>
+<summary><b>Degrades gracefully without the ML models</b></summary>
+
+If `sentence-transformers` or the MiniLM weights can't load, the semantic matrix falls back to TF-IDF cosine and keywords fall back to word frequency. The service still returns valid scores, just without the paraphrase signal.
+
+</details>
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Client["client · Next.js 14"]
+    UI["Dashboard · upload · results"]
+  end
+  subgraph API["server · FastAPI"]
+    R["REST /api/*"]
+    WS["WebSocket /ws/batches/{id}"]
+    X["text_extractor<br/>PDF · DOCX · TXT · OCR"]
+    REP["reports + PDF"]
+  end
+  subgraph ML["ml · FastAPI"]
+    E["HybridSimilarityEngine<br/>TF-IDF + MiniLM"]
+  end
+  DB[("PostgreSQL<br/>SQLite in dev")]
+
+  UI -- "JWT" --> R
+  WS -. "progress" .-> UI
+  R --> X
+  R -- "POST /analyze (whole batch)" --> E
+  R --> DB
+  REP --> DB
+```
+
+<details>
+<summary><b>What happens on upload</b> (sequence)</summary>
+
+```mermaid
+sequenceDiagram
+  participant T as Teacher (client)
+  participant S as server
+  participant M as ml service
+  participant D as database
+  T->>S: POST /api/submissions/upload (files)
+  S->>S: validate extension, extract text (OCR fallback)
+  S->>D: save submission + version history
+  S-->>T: ws progress 10%
+  S-->>T: ws progress 45%
+  S->>M: POST /analyze (every submission in the batch)
+  M-->>S: pairwise edges + per-document insights
+  S->>D: replace batch edges, store originality / summary / keywords
+  S-->>T: ws progress 100%
+  T->>S: POST /api/reports/batch/{id}
+  S->>D: read stored edges
+  S-->>T: report JSON + downloadable PDF
+```
+
+</details>
+
+Data model (`users`, `batches`, `submissions`, `similarity_edges`, `reports`): see [docs/SCHEMA.md](docs/SCHEMA.md). Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Quick start
+
+### With Docker (all four services)
 
 ```bash
-cd server
-python3.11 -m venv .venv
-source .venv/bin/activate
+docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| Web app | http://localhost:3000 |
+| API docs (Swagger) | http://localhost:8000/docs |
+| ML service docs | http://localhost:8001/docs |
+
+Create an account on the sign-up page, make a batch, and upload the three files in [`sample-data/`](sample-data). `assignment_a` and `assignment_b` paraphrase each other, so they show the semantic signal at work.
+
+<details>
+<summary><b>Run each service by hand</b></summary>
+
+```bash
+# ML service
+cd ml && python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+uvicorn app.main:app --port 8001
 
-ML service:
-
-```bash
-cd ml
-python3.11 -m venv .venv
-source .venv/bin/activate
+# API (new terminal)
+cd server && python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8001
+cp .env.example .env    # then point DATABASE_URL / ML_SERVICE_URL at localhost
+uvicorn app.main:app --port 8000
+
+# Web app (new terminal)
+cd client && npm install && cp .env.example .env.local
+npm run dev
 ```
 
-### Option 2: Run with Docker
+</details>
+
+<details>
+<summary><b>Configuration</b></summary>
+
+| Variable | Used by | Notes |
+|---|---|---|
+| `SECRET_KEY` | server | Signs JWTs. **Outside `APP_ENV=development`/`test` it must be unique and at least 32 characters, or the API refuses to start.** Generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `DATABASE_URL` | server | PostgreSQL in Docker/production; SQLite works for local dev |
+| `ML_SERVICE_URL` | server | Where the ML service listens |
+| `SMTP_*` | server | Optional; email notifications are skipped when unset |
+| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | client | API and WebSocket base URLs |
+
+Deploying publicly (Vercel + Render): [docs/DEPLOY_PUBLIC.md](docs/DEPLOY_PUBLIC.md).
+
+</details>
+
+## API
+
+<details>
+<summary><b>REST and WebSocket endpoints</b> (all under <code>/api</code> except the socket)</summary>
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/auth/signup`, `/auth/login` | Create an account / get a JWT |
+| `GET` | `/auth/me` | Current user |
+| `GET` `POST` | `/batches` | List / create batches |
+| `GET` `DELETE` | `/batches/{id}` | Read / delete a batch |
+| `POST` | `/submissions/upload` | Upload files into a batch (runs analysis) |
+| `GET` | `/submissions/batch/{id}` | Submissions with originality, summary and keywords |
+| `GET` | `/submissions/batch/{id}/edges` | Pairwise similarity edges |
+| `GET` | `/submissions/{id}/history` | Earlier versions of a student's submission |
+| `POST` | `/reports/batch/{id}` | Generate a report (JSON + PDF) |
+| `GET` | `/reports/batch/{id}/latest`, `/reports/{id}` | Fetch a report |
+| `GET` | `/reports/{id}/download` | Download the PDF |
+| `POST` | `/reports/{id}/chat` | Ask a question about a report |
+| `GET` | `/analytics/dashboard` | Dashboard metrics |
+| `WS` | `/ws/batches/{id}` | Live processing progress |
+
+</details>
+
+## Project structure
+
+```text
+client/        Next.js 14 app: (app)/batches, dashboard, results, upload; charts and UI components
+server/        FastAPI: api/routes, core (config, security, rate limit), models, schemas, services
+ml/            FastAPI ML service: engines/hybrid_similarity.py
+docker/        Dockerfiles for client, server, ml, plus deployment notes
+docs/          Architecture, schema, user guide, public deployment
+sample-data/   Three sample assignments to try the flow
+```
+
+## Testing
 
 ```bash
-docker compose -f docker-compose.yml up --build
+cd server && pytest   # 9 tests: config guard incl. weak-secret rejection
+cd ml && pytest       # engine preprocessing test
+cd client && npm run lint
 ```
 
-## Demo Login
+CI runs all three jobs on every push and pull request ([`ci.yml`](.github/workflows/ci.yml)).
 
-For local testing, this project has been used with:
+## Limitations, honestly
 
-- Email: `teacher2@example.com`
-- Password: `Password123`
+- **OCR fallback is macOS-only.** It uses `sips` and Homebrew's `tesseract` at fixed paths. On Linux or in Docker, scanned PDFs return no text.
+- Scores are most reliable on clean digital text. A high score is a reason to look, not proof of plagiarism.
+- Email sending is stubbed unless SMTP is configured, and the PDF report is functional but plain.
+- Test coverage is thin: the ML engine has one unit test and the API has config tests. Upload and analysis flows are not yet covered end to end.
 
-## Known Limitations
+## Roadmap
 
-- Scanned PDFs now upload through OCR fallback, but OCR quality depends on scan quality
-- Similarity quality is strongest on clean digital text
-- Email sending is stubbed unless SMTP is configured
-- WebSocket architecture exists, but the frontend live-progress UX can still be expanded
-- Report PDF generation is functional but basic compared to a polished export system
-
-## Good First GitHub Impression
-
-If you publish this repo, a layman should understand:
-- what the product solves
-- who it is for
-- how the system is structured
-- how to run it locally
-
-That is why the repo also includes:
-- [User Guide](/Users/admin/Documents/Playground/docs/USER_GUIDE.md)
-- [Architecture Notes](/Users/admin/Documents/Playground/docs/ARCHITECTURE.md)
-- [Database Schema](/Users/admin/Documents/Playground/docs/SCHEMA.md)
-- [Public Deployment Guide](/Users/admin/Documents/Playground/docs/DEPLOY_PUBLIC.md)
-- [Deployment Guide](/Users/admin/Documents/Playground/docker/DEPLOYMENT.md)
-
-## Suggested GitHub Repo Description
-
-`AI-powered assignment similarity checker for educators with FastAPI, Next.js, semantic plagiarism detection, OCR fallback, and report generation.`
-
-## Suggested GitHub Topics
-
-- `nextjs`
-- `fastapi`
-- `plagiarism-detection`
-- `education`
-- `machine-learning`
-- `nlp`
-- `saas`
-- `tailwindcss`
-- `postgresql`
-- `sentence-transformers`
+- [ ] Cross-platform OCR (Tesseract via `pytesseract` + `pdf2image`) so Docker handles scanned PDFs
+- [ ] Integration tests for upload → analysis → report against the ML service
+- [ ] Calibrate the 0.45 / 0.55 weights and the 0.18 / 0.55 thresholds on a labelled paraphrase set
+- [ ] Run batch analysis as a background job instead of inside the upload request
